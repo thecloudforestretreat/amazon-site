@@ -149,7 +149,17 @@
       cta_position: element.dataset.ctaPosition || "",
       link_text: (element.dataset.analyticsLabel || element.textContent || "").trim().slice(0, 80)
     };
-    if (element.dataset.analyticsEvent) return track(element.dataset.analyticsEvent, common);
+    if (element.dataset.analyticsEvent) {
+      // Give an outbound inquiry event time to dispatch before leaving this origin.
+      if (element.dataset.ctaId === "shiripuno_inquiry" && isProduction && !privateMode && storageGet(consentKey) === "granted" && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (!event.button || event.button === 0) && !element.target) {
+        event.preventDefault();
+        let navigated = false;
+        const proceed = function () { if (!navigated) { navigated = true; window.location.assign(element.href); } };
+        window.setTimeout(proceed, 650);
+        return track(element.dataset.analyticsEvent, Object.assign(common, { transport_type: "beacon", event_timeout: 600, event_callback: proceed }));
+      }
+      return track(element.dataset.analyticsEvent, common);
+    }
     if (/wa\.me/i.test(href)) return track("click_whatsapp", common);
     if (/^mailto:/i.test(href)) return track("click_email", common);
   }, true);
