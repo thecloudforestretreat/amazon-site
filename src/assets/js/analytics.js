@@ -6,6 +6,8 @@
 
   const consentKey = "eta_analytics_consent_v1";
   const attributionKey = "eta_first_touch_v1";
+  const privateMode = navigator.globalPrivacyControl === true || navigator.doNotTrack === "1";
+  const maxTouchAge = 90 * 24 * 60 * 60 * 1000;
   const productionHosts = new Set(config.analytics.productionHosts || []);
   const isProduction = config.environment === "production" && productionHosts.has(window.location.hostname);
   const isSpanish = (document.documentElement.lang || "en").toLowerCase().startsWith("es");
@@ -44,7 +46,7 @@
 
   let gtmLoaded = false;
   function loadGtm() {
-    if (!isProduction || gtmLoaded) return;
+    if (!isProduction || privateMode || gtmLoaded) return;
     gtmLoaded = true;
     window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
     const script = document.createElement("script");
@@ -54,7 +56,7 @@
   }
 
   function sendPageView() {
-    if (!isProduction) return;
+    if (!isProduction || privateMode) return;
     window.gtag("event", "page_view", Object.assign(context(), {
       page_title: document.title,
       page_location: window.location.origin + window.location.pathname,
@@ -63,7 +65,7 @@
   }
 
   function track(name, values) {
-    if (!isProduction || storageGet(consentKey) !== "granted") return;
+    if (!isProduction || privateMode || storageGet(consentKey) !== "granted") return;
     const parameters = Object.assign(context(), values || {});
     delete parameters.email;
     delete parameters.phone;
@@ -73,7 +75,7 @@
   }
 
   function setConsent(value) {
-    const granted = value === "granted";
+    const granted = value === "granted" && !privateMode;
     storageSet(consentKey, granted ? "granted" : "denied");
     window.gtag("consent", "update", { analytics_storage: granted ? "granted" : "denied" });
     if (granted) { captureAttribution(); loadGtm(); sendPageView(); }
@@ -98,17 +100,35 @@
     document.body.appendChild(banner);
   }
 
+  function firstTouch() {
+    if (privateMode || storageGet(consentKey) !== "granted") return null;
+    try {
+      const value = JSON.parse(storageGet(attributionKey) || "null");
+      const age = value && Date.now() - Date.parse(value.captured_at);
+      return value && Number.isFinite(age) && age >= 0 && age < maxTouchAge ? value : null;
+    } catch (_) { return null; }
+  }
+
   function captureAttribution() {
-    if (storageGet(attributionKey)) return;
+    if (privateMode || storageGet(consentKey) !== "granted" || firstTouch()) return;
     const query = new URLSearchParams(window.location.search);
-    const record = {
-      source: query.get("utm_source") || "",
-      medium: query.get("utm_medium") || "",
-      campaign: query.get("utm_campaign") || "",
-      landing_page: window.location.pathname,
+    let referrer = "", host = "";
+    try {
+      const u = new URL(document.referrer);
+      if (u.hostname.replace(/^www\./, "") !== location.hostname.replace(/^www\./, "")) {
+        host = u.hostname.replace(/^www\./, ""); referrer = u.origin + u.pathname;
+      }
+    } catch (_) {}
+    const organic = /(^|\.)google\./.test(host) ? "google" : /(^|\.)bing\.com$/.test(host) ? "bing" : /(^|\.)duckduckgo\.com$/.test(host) ? "duckduckgo" : "";
+    const publicValue = value => String(value || "").includes("@") ? "" : String(value || "").slice(0, 200);
+    storageSet(attributionKey, JSON.stringify({
+      source: publicValue(query.get("utm_source")) || organic || host || "direct",
+      medium: publicValue(query.get("utm_medium")) || (organic ? "organic" : host ? "referral" : "(none)"),
+      campaign: publicValue(query.get("utm_campaign")),
+      term: publicValue(query.get("utm_term")), content: publicValue(query.get("utm_content")),
+      landing_page: window.location.pathname, referrer,
       captured_at: new Date().toISOString()
-    };
-    if (record.source || record.medium || record.campaign) storageSet(attributionKey, JSON.stringify(record));
+    }));
   }
 
   document.addEventListener("click", function (event) {
@@ -128,12 +148,10 @@
   window.etaAnalytics = {
     track,
     openPrivacyChoices: function () { showConsent(true); },
-    firstTouch: function () {
-      try { return JSON.parse(storageGet(attributionKey) || "null"); } catch (_) { return null; }
-    }
+    firstTouch
   };
 
-  if (storageGet(consentKey) === "granted") {
+  if (!privateMode && storageGet(consentKey) === "granted") {
     captureAttribution();
     loadGtm();
     window.gtag("consent", "update", { analytics_storage: "granted" });
