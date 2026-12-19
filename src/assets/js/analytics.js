@@ -45,6 +45,12 @@
   }
 
   let gtmLoaded = false;
+  let destinationConfigured = false;
+  function configureDestination() {
+    if (destinationConfigured || !config.analytics.ga4Id) return;
+    destinationConfigured = true;
+    window.gtag("config", config.analytics.ga4Id, { send_page_view: false, allow_google_signals: false });
+  }
   function loadGtm() {
     if (!isProduction || privateMode || gtmLoaded) return;
     gtmLoaded = true;
@@ -57,7 +63,9 @@
 
   function sendPageView() {
     if (!isProduction || privateMode) return;
+    configureDestination();
     window.gtag("event", "page_view", Object.assign(context(), {
+      send_to: config.analytics.ga4Id,
       page_title: document.title,
       page_location: window.location.origin + window.location.pathname,
       page_referrer: document.referrer ? new URL(document.referrer).origin : ""
@@ -66,7 +74,8 @@
 
   function track(name, values) {
     if (!isProduction || privateMode || storageGet(consentKey) !== "granted") return;
-    const parameters = Object.assign(context(), values || {});
+    configureDestination();
+    const parameters = Object.assign(context(), values || {}, { send_to: config.analytics.ga4Id });
     delete parameters.email;
     delete parameters.phone;
     delete parameters.name;
