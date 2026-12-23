@@ -1,0 +1,4 @@
+/* Family endorsement uses the approved Amazon footer palette. */
+.eta-footer-family{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:28px;padding-top:20px;border-top:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.78);font-size:.9rem}
+.eta-footer-family a{display:inline-flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-weight:700}
+.eta-footer-family a:hover{text-decoration:underline}.eta-footer-family img{width:28px;height:28px;object-fit:contain}
